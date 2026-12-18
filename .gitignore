@@ -1,5 +1,8 @@
 recordings/*
 
+# speech recognition models, downloaded with "yarn models"
+models/
+
 # Logs
 logs
 *.log

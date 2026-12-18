@@ -3,7 +3,10 @@ import dotenv from "dotenv";
 dotenv.config({ path: __dirname + "/../.env" });
 
 import { Client, GatewayIntentBits } from "discord.js";
-import { addSpeechEvent } from "discord-speech-recognition";
+import {
+  addSpeechEvent,
+  speechRecognition as SpeechRecognition,
+} from "discord-speech-recognition";
 
 // listeners
 import ready from "./listeners/ready";
@@ -12,6 +15,12 @@ import voiceState from "./listeners/voiceState";
 import speech from "./listeners/speech";
 import onMessage from "./listeners/onMessage";
 import onGuildUpdate from "./listeners/onGuildUpdate";
+
+// speech recognition
+import {
+  initSpeechRecognition,
+  transcribe,
+} from "./audio/localSpeechRecognition";
 
 // db
 import { connect } from "mongoose";
@@ -38,12 +47,21 @@ const client = new Client({
 ready(client);
 interaction(client);
 voiceState(client);
-addSpeechEvent(client, { lang: "fi-FI", profanityFilter: false });
+// Voice is recognised on this machine; no audio is sent to any online service.
+addSpeechEvent<SpeechRecognition>(client, {
+  speechRecognition: (audio) => transcribe(audio),
+});
 speech(client);
 onMessage(client);
 onGuildUpdate(client);
 
-client.login(token);
+// The bot only goes online once the speech models are loaded.
+initSpeechRecognition()
+  .then(() => client.login(token))
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
 // connect to database
 (async () => {
   await connect(dbToken).catch(console.error);

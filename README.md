@@ -6,7 +6,15 @@ DiscordJS bot, intended to be used with voice commands
 ###### 1 create .env file from .env.example with your discord api token
 ###### 2 create mongodb cluster and get a connection token for .env file
 ###### 3 npm install
-###### 4 npm start
+###### 4 npm run models (downloads the speech recognition models, about 640 MB, into ./models)
+###### 5 npm start
+
+# Speech recognition
+
+###### Voice is recognised on the machine running the bot, no audio is sent to any online service.
+###### It uses the NVIDIA Parakeet TDT 0.6b v3 model through sherpa-onnx, with a Silero voice filter in front of it.
+###### It needs about 2 CPU threads (ASR_THREADS in .env).
+###### To try it on an audio file without Discord: npm run transcribe path/to/file.ogg
 
 # Usage In your server
 
@@ -27,6 +35,5 @@ DiscordJS bot, intended to be used with voice commands
 
 # Language Settings
 
-###### Default language detection is for Finnish 
-###### To change this go to src/Bot.ts and change it there to your preferred value eq. en_US
+###### The speech model detects the spoken language by itself, it understands Finnish, English and 23 other European languages
 ###### Almost all commands are made with finnish in mind but some ones might with other languages too use with discretion
