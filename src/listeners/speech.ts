@@ -18,7 +18,11 @@ import {
 } from "@discordjs/voice";
 
 import { speak } from "../audio/localTextToSpeech";
-// import socket from "../utils/socket";
+import socket from "../utils/socket";
+
+// What the bot says when the text backend doesn't answer in time.
+const DEFAULT_REPLY = "Hyvä fiilis, onko sulla hyvä fiilis!!";
+const BACKEND_TIMEOUT_MS = 10_000;
 
 // Spoken replies waiting for their turn, as 48 kHz stereo PCM.
 // The player is shared with the sound effects, so a reply also waits for an
@@ -141,20 +145,24 @@ export default (client: Client): void => {
         connection.subscribe(player);
       }
 
-      // The text backend is down, so the bot always says the same thing for now.
-      // To bring it back, uncomment this and the socket import at the top.
-      //
-      // socket.emit(
-      //   "backend_generate_text",
-      //   msg.content.replace("perjantai", "").trimStart() + "\n",
-      //   (text: string) => {
-      //     Print("Received text from backend: " + text);
-      //     say(text.substring(0, 200));
-      //   }
-      // );
-      // Print("tried to emit a message to backend");
-
-      say("Hyvä fiilis, onko sulla hyvä fiilis!!");
+      // Ask the text backend for a reply; if it doesn't answer in time
+      // (down, disconnected, or empty reply), say the default line instead.
+      socket
+        .timeout(BACKEND_TIMEOUT_MS)
+        .emit(
+          "backend_generate_text",
+          msg.content.replace(/^perjantai/i, "").trimStart() + "\n",
+          (err: Error | null, text: string) => {
+            if (err || typeof text !== "string" || !text.trim()) {
+              Print("Backend didn't answer, playing default reply");
+              say(DEFAULT_REPLY);
+              return;
+            }
+            Print("Received text from backend: " + text);
+            say(text.substring(0, 200));
+          }
+        );
+      Print("tried to emit a message to backend");
     }
 
     // do some loop here idk its been too long

@@ -6,5 +6,5 @@ export interface ServerToClientEvents {
 
 export interface ClientToServerEvents {
   torstai: (data: string) => void;
-  backend_generate_text:  (data: string, callback: Function) => void;
+  backend_generate_text: (data: string, callback: (text: string) => void) => void;
 }
