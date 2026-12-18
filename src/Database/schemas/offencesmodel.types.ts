@@ -18,7 +18,6 @@ export enum OffenceEnum {
   oral,
   written,
   other,
-  quest,
 }
 
 export interface IOffenceDocument extends IOffence, Document {}
