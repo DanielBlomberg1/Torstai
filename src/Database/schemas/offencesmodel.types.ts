@@ -1,29 +1,17 @@
 import { Document, Model } from "mongoose";
 
-export interface IOffences {
-  guildId: string;
-  userId: string;
-  yearlyOffences: YearlyOffences[];
-}
-
-export interface YearlyOffences {
-  year: number;
-  yearlyKarma: number;
-  weeklyData: WeeklyOffences[];
-}
-
-export interface WeeklyOffences {
-  weekNumber: number;
-  weeklyKarma: number;
-  Offences: OffenceType[];
-}
-
 export interface OffenceType {
   offenceType: OffenceEnum;
   offenceDescription?: string;
   commitedOn: Date;
   karmaChange: number;
   newKarma: number;
+}
+
+// Stored shape: one document per offence.
+export interface IOffence extends OffenceType {
+  guildId: string;
+  userId: string;
 }
 
 export enum OffenceEnum {
@@ -33,5 +21,5 @@ export enum OffenceEnum {
   quest,
 }
 
-export interface IOFfencesDocument extends IOffences, Document {}
-export type IOffencesModel = Model<IOFfencesDocument>;
+export interface IOffenceDocument extends IOffence, Document {}
+export type IOffencesModel = Model<IOffenceDocument>;

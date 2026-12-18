@@ -1,18 +1,14 @@
 
 import { Guild, GuildMember, PartialGuildMember, User } from "discord.js";
 import configmodel from "./schemas/serverconfig";
-import offencesmodel from "./schemas/offencesmodel";
+import offenceModel from "./schemas/offencesmodel";
 import guildModel from "./schemas/guilds";
-import {
-  IOffences,
-  OffenceType,
-  YearlyOffences,
-  WeeklyOffences,
-} from "./schemas/offencesmodel.types";
+import { OffenceEnum, OffenceType } from "./schemas/offencesmodel.types";
 
 import {
-  getCurrentWeek,
-  getCurrentYear,
+  addDays,
+  getStartOfIsoWeek,
+  getStartOfWeek,
 } from "../utils/dateUtils";
 import {
   AuthLevel,
@@ -205,223 +201,20 @@ const getMemberData = function (member: GuildMember): MemberData {
   return userData;
 };
 
-const updateForNewYear = async function (
-  guild: Guild,
-  user: User,
-  off: OffenceType,
-  karmagained: number,
-  offender: IOffences,
-  week: number,
-  year: number
+const BASE_KARMA = 1500;
+
+// Sum of karma changes for a user within [from, to).
+const sumKarmaChange = async function (
+  guildId: string,
+  userId: string,
+  from: Date,
+  to: Date
 ) {
-  const newOffence: OffenceType = {
-    offenceType: off.offenceType,
-    offenceDescription: off.offenceDescription,
-    commitedOn: off.commitedOn,
-    newKarma: 1500 + karmagained,
-    karmaChange: karmagained,
-  };
-
-  const newYearly: YearlyOffences = {
-    year: year,
-    yearlyKarma: 1500 + karmagained,
-    weeklyData: [
-      {
-        weekNumber: week,
-        weeklyKarma: 1500 + karmagained,
-        Offences: [newOffence],
-      },
-    ],
-  };
-
-  const update = {
-    yearlyOffences: [newYearly, ...offender.yearlyOffences],
-  };
-
-  const model = await offencesmodel.findOneAndUpdate(
-    { guildId: guild.id, userId: user.id },
-    update,
-    putOptions
-  );
-  model?.save();
-};
-
-const updateForNewWeek = async function (
-  guild: Guild,
-  user: User,
-  off: OffenceType,
-  karmagained: number,
-  offender: IOffences,
-  week: number,
-  year: number,
-  yearly: YearlyOffences
-) {
-  const newOffence: OffenceType = {
-    offenceType: off.offenceType,
-    offenceDescription: off.offenceDescription,
-    commitedOn: off.commitedOn,
-    newKarma: 1500 + karmagained,
-    karmaChange: karmagained,
-  };
-
-  const newYearly: YearlyOffences = yearly;
-  newYearly.weeklyData.push({
-    weekNumber: week,
-    weeklyKarma: 1500 + karmagained,
-    Offences: [newOffence],
-  });
-
-  newYearly.yearlyKarma += karmagained;
-
-  const update = {
-    yearlyOffences: [
-      newYearly,
-      ...offender.yearlyOffences.filter((y: YearlyOffences) => y.year !== year),
-    ],
-  };
-
-  const model = await offencesmodel.findOneAndUpdate(
-    { guildId: guild.id, userId: user.id },
-    update,
-    putOptions
-  );
-  model?.save();
-};
-
-const updateForExistingWeek = async function (
-  guild: Guild,
-  user: User,
-  off: OffenceType,
-  karmagained: number,
-  offender: IOffences,
-  week: number,
-  year: number,
-  weekly: WeeklyOffences,
-  yearly: YearlyOffences
-) {
-  const newOffence: OffenceType = {
-    offenceType: off.offenceType,
-    offenceDescription: off.offenceDescription,
-    commitedOn: off.commitedOn,
-    newKarma: weekly.weeklyKarma + karmagained,
-    karmaChange: karmagained,
-  };
-
-  const newYearly: YearlyOffences = yearly;
-
-  newYearly.weeklyData
-    .filter((w) => w.weekNumber === week)[0]
-    .Offences.push(newOffence);
-
-  newYearly.weeklyData.filter((w) => w.weekNumber === week)[0].weeklyKarma +=
-    karmagained;
-  newYearly.yearlyKarma += karmagained;
-  newYearly.year = year;
-
-  const update = {
-    yearlyOffences: [
-      newYearly,
-      ...offender.yearlyOffences.filter((y: YearlyOffences) => y.year !== year),
-    ],
-  };
-
-  const model = await offencesmodel.findOneAndUpdate(
-    { guildId: guild.id, userId: user.id },
-    update,
-    putOptions
-  );
-  model?.save();
-};
-
-const updateExistingOffences = async function (
-  guild: Guild,
-  user: User,
-  off: OffenceType,
-  karmagained: number,
-  offender: IOffences
-) {
-  const week = getCurrentWeek();
-  const year = getCurrentYear();
-
-  const yearly: YearlyOffences | undefined =
-    offender.yearlyOffences.filter((y) => y.year === year)[0] || undefined;
-
-  if (!yearly) {
-    // no data for this year
-    updateForNewYear(guild, user, off, karmagained, offender, week, year);
-    return;
-  }
-
-  const weekly: WeeklyOffences | undefined = yearly?.weeklyData.filter(
-    (w) => w.weekNumber === week
-  )[0];
-
-  if (!weekly) {
-    // no data for this week
-    updateForNewWeek(
-      guild,
-      user,
-      off,
-      karmagained,
-      offender,
-      week,
-      year,
-      yearly
-    );
-    return;
-  }
-  // update for existing week
-  updateForExistingWeek(
-    guild,
-    user,
-    off,
-    karmagained,
-    offender,
-    week,
-    year,
-    weekly,
-    yearly
-  );
-};
-
-const createNewOffenceUser = async function (
-  guild: Guild,
-  user: User,
-  off: OffenceType,
-  karmagained: number
-) {
-  const week = getCurrentWeek();
-  const update: IOffences = {
-    guildId: guild.id,
-    userId: user.id,
-    yearlyOffences: [
-      {
-        year: getCurrentYear(),
-        yearlyKarma: 1500 + karmagained,
-        weeklyData: [
-          {
-            weekNumber: week,
-            weeklyKarma: 1500 + karmagained,
-            Offences: [
-              {
-                offenceType: off.offenceType,
-                offenceDescription: off.offenceDescription,
-                commitedOn: off.commitedOn,
-                newKarma: 1500 + karmagained,
-                karmaChange: karmagained,
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
-  const model = await offencesmodel.findOneAndUpdate(
-    { guildId: guild.id, userId: user.id },
-    update,
-    putOptions
-  );
-  model?.save();
+  const [result] = await offenceModel.aggregate<{ total: number }>([
+    { $match: { guildId, userId, commitedOn: { $gte: from, $lt: to } } },
+    { $group: { _id: null, total: { $sum: "$karmaChange" } } },
+  ]);
+  return result?.total ?? 0;
 };
 
 export const putOffence = async function (
@@ -430,24 +223,50 @@ export const putOffence = async function (
   off: OffenceType,
   karmagained: number
 ) {
-  const offender: IOffences | null = await offencesmodel.findOne({
+  // Weekly karma resets to BASE_KARMA every week, so newKarma is the
+  // running total for the week the offence was committed in.
+  const weekStart = getStartOfWeek(off.commitedOn);
+  const weekTotal = await sumKarmaChange(
+    guild.id,
+    user.id,
+    weekStart,
+    off.commitedOn
+  );
+
+  await offenceModel.create({
     guildId: guild.id,
     userId: user.id,
+    offenceType: off.offenceType,
+    offenceDescription: off.offenceDescription,
+    commitedOn: off.commitedOn,
+    newKarma: BASE_KARMA + weekTotal + karmagained,
+    karmaChange: karmagained,
   });
+};
 
-  if (offender && offender.yearlyOffences.length > 0) {
-    updateExistingOffences(guild, user, off, karmagained, offender);
-  } else {
-    createNewOffenceUser(guild, user, off, karmagained);
-  }
+const fetchStandingsBetween = async function (
+  guild: Guild,
+  from: Date,
+  to: Date
+) {
+  const rows = await offenceModel.aggregate<{ _id: string; total: number }>([
+    { $match: { guildId: guild.id, commitedOn: { $gte: from, $lt: to } } },
+    { $group: { _id: "$userId", total: { $sum: "$karmaChange" } } },
+  ]);
+
+  const userlist = rows
+    .filter((r) => r._id)
+    .map((r) => ({ userId: r._id, karma: BASE_KARMA + r.total }));
+
+  userlist.sort((a, b) => b.karma - a.karma);
+
+  return userlist;
 };
 
 // returns current weeks standings
 export const fetchStandings = async function (guild: Guild) {
-  const week = getCurrentWeek();
-  const year = getCurrentYear();
-
-  return fetchStandingsForGivenWeek(guild, week, year);
+  const from = getStartOfWeek();
+  return fetchStandingsBetween(guild, from, addDays(from, 7));
 };
 
 export const fetchStandingsForGivenWeek = async function (
@@ -455,68 +274,30 @@ export const fetchStandingsForGivenWeek = async function (
   week: number,
   year: number
 ) {
-  const allUsers = await offencesmodel.find({ guildId: guild.id });
-  const userlist: { userId: string; karma: number }[] = [];
-
-  allUsers.forEach((u: any) => {
-    if (u.userId && u.yearlyOffences.length > 0) {
-      const thisWeek = u.yearlyOffences
-        .filter((y: YearlyOffences) => y.year === year)[0]
-        .weeklyData.filter((w: WeeklyOffences) => w.weekNumber === week)[0];
-      if (thisWeek)
-        userlist.push({ userId: u.userId, karma: thisWeek.weeklyKarma });
-    }
-  });
-
-  if (userlist) {
-    userlist.sort((a, b) => b.karma - a.karma);
-  }
-
-  return userlist;
+  const from = getStartOfIsoWeek(year, week);
+  return fetchStandingsBetween(guild, from, addDays(from, 7));
 };
 
 export const fetchOffencesForUser = async function (guild: Guild, user: User) {
-  const theUser: IOffences | null = await offencesmodel.findOne({
-    guildId: guild.id,
-    userId: user.id,
-  });
+  const from = getStartOfWeek();
 
-  const week = getCurrentWeek();
-  const year = getCurrentYear();
-
-  let offs: OffenceType[] = [];
-
-  if (theUser) {
-    const thisWeek = theUser.yearlyOffences
-      .filter((y: YearlyOffences) => y.year === year)[0]
-      .weeklyData.filter((w: WeeklyOffences) => w.weekNumber === week)[0];
-    offs = thisWeek.Offences;
-  }
-
-  offs = offs.filter((o: OffenceType) => o.offenceType != 2);
-
-  if (offs) {
-    offs.sort((a: OffenceType, b: OffenceType) => {
-      return b.commitedOn.getTime() - a.commitedOn.getTime();
-    });
-  }
+  const offs: OffenceType[] = await offenceModel
+    .find({
+      guildId: guild.id,
+      userId: user.id,
+      commitedOn: { $gte: from, $lt: addDays(from, 7) },
+      offenceType: { $ne: OffenceEnum.other },
+    })
+    .sort({ commitedOn: -1 })
+    .lean();
 
   return offs;
 };
 
 export const fetchGoodDeeds = async function () {
-  const usersArray = await offencesmodel.find({});
-
-  const offs: OffenceType[] = [];
-  /*
-  usersArray.forEach((u: { Offences: OffenceType[] }) => {
-    u.Offences.forEach((o: OffenceType) => {
-      if (o.offenceType == 2) {
-        offs?.push(o);
-      }
-    });
-  });
-  */
+  const offs: OffenceType[] = await offenceModel
+    .find({ offenceType: OffenceEnum.other })
+    .lean();
 
   return offs;
 };

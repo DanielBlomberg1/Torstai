@@ -24,6 +24,27 @@ export const getWeekNumber = (d: Date) => {
   return weekNo;
 };
 
+// Local-time Monday 00:00 that starts the week containing `d`.
+export const getStartOfWeek = (d: Date = new Date()) => {
+  const start = new Date(d);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return start;
+};
+
+// Local-time Monday 00:00 of ISO week `week` in `year`.
+export const getStartOfIsoWeek = (year: number, week: number) => {
+  const jan4 = new Date(year, 0, 4);
+  const jan4Weekday = (jan4.getDay() + 6) % 7;
+  return new Date(year, 0, 4 - jan4Weekday + (week - 1) * 7);
+};
+
+export const addDays = (d: Date, days: number) => {
+  const result = new Date(d);
+  result.setDate(result.getDate() + days);
+  return result;
+};
+
 export const getCurrentYear = () => {
   const date = new Date();
   return date.getFullYear();

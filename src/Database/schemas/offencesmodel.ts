@@ -1,33 +1,20 @@
 import { Schema, model } from "mongoose";
 import { IOffencesModel } from "./offencesmodel.types";
 
+// One document per offence.
 const offences = new Schema({
-  _id: Schema.Types.ObjectId,
   guildId: String,
   userId: String,
-  yearlyOffences: [
-    {
-      year: Number,
-      yearlyKarma: Number,
-      weeklyData: [
-        {
-          weekNumber: Number,
-          weeklyKarma: Number,
-          Offences: [
-            {
-              offenceType: Number,
-              offenceDescription: String,
-              commitedOn: Date,
-              newKarma: Number,
-              karmaChange: Number,
-            },
-          ],
-        },
-      ],
-    },
-  ],
+  offenceType: Number,
+  offenceDescription: String,
+  commitedOn: Date,
+  newKarma: Number,
+  karmaChange: Number,
 });
 
-const offencesmodel = model<IOffencesModel>("Offences", offences, "offences");
+offences.index({ guildId: 1, userId: 1, commitedOn: -1 });
+offences.index({ guildId: 1, commitedOn: -1 });
 
-export default offencesmodel;
+const offenceModel = model<IOffencesModel>("Offences", offences, "offences");
+
+export default offenceModel;
