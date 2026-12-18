@@ -9,28 +9,46 @@ import { audioclips } from "../utils/audioclips";
 import CheckForBadWords from "../utils/CheckForBadWords";
 import { OffenceEnum } from "../Database/schemas/offencesmodel.types";
 import CheckForGoodWords from "../utils/CheckForGoodWords";
+import { Readable } from "node:stream";
 import {
   AudioPlayerStatus,
-  AudioResource,
   createAudioResource,
   getVoiceConnection,
+  StreamType,
 } from "@discordjs/voice";
 
-import * as googleTTS from "google-tts-api";
-import socket from "../utils/socket";
+import { speak } from "../audio/localTextToSpeech";
+// import socket from "../utils/socket";
 
-const audioQueue: AudioResource[] = [];
+// Spoken replies waiting for their turn, as 48 kHz stereo PCM.
+// The player is shared with the sound effects, so a reply also waits for an
+// effect to finish instead of cutting it off.
+const speechQueue: Buffer[] = [];
 
-const handleIdle = () => {
-  audioQueue.shift();
-  if (audioQueue.length > 0) {
-    player.play(audioQueue[0]);
-  } else {
-    player.off(AudioPlayerStatus.Idle, handleIdle);
+const playNextSpeech = () => {
+  if (player.state.status !== AudioPlayerStatus.Idle) return;
+  const next = speechQueue.shift();
+  if (next) {
+    player.play(
+      createAudioResource(Readable.from([next]), { inputType: StreamType.Raw })
+    );
   }
 };
 
-player.on(AudioPlayerStatus.Idle, handleIdle);
+// Stays registered for the bot's whole lifetime, so the queue keeps moving
+// even after it has been empty.
+player.on(AudioPlayerStatus.Idle, playNextSpeech);
+
+const say = async (text: string) => {
+  try {
+    const pcm = await speak(text);
+    if (!pcm) return;
+    speechQueue.push(pcm);
+    playNextSpeech();
+  } catch (error) {
+    Print("Text-to-speech failed: " + error);
+  }
+};
 
 const tryToSend = async (channel: TextChannel, msg: string, author: User) => {
   const name = channel.guild.name;
@@ -123,32 +141,20 @@ export default (client: Client): void => {
         connection.subscribe(player);
       }
 
-      socket.emit(
-        "backend_generate_text",
-        msg.content.replace("perjantai", "").trimStart() + "\n",
-        (text: string) => {
-          Print("Received text from backend: " + text);
+      // The text backend is down, so the bot always says the same thing for now.
+      // To bring it back, uncomment this and the socket import at the top.
+      //
+      // socket.emit(
+      //   "backend_generate_text",
+      //   msg.content.replace("perjantai", "").trimStart() + "\n",
+      //   (text: string) => {
+      //     Print("Received text from backend: " + text);
+      //     say(text.substring(0, 200));
+      //   }
+      // );
+      // Print("tried to emit a message to backend");
 
-          if (text.length > 200) {
-            text = text.substring(0, 200);
-          }
-
-          // Generate TTS url
-          const url = googleTTS.getAudioUrl(text, {
-            lang: "fi",
-            slow: false,
-            host: "https://translate.google.com",
-          });
-
-          const resource = createAudioResource(url);
-          audioQueue.push(resource);
-          if (audioQueue.length === 1) {
-            player.play(resource);
-          }
-          player.play(resource);
-        }
-      );
-      Print("tried to emit a message to backend");
+      say("Hyvä fiilis, onko sulla hyvä fiilis!!");
     }
 
     // do some loop here idk its been too long

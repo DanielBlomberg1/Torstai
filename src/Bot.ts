@@ -21,6 +21,7 @@ import {
   initSpeechRecognition,
   transcribe,
 } from "./audio/localSpeechRecognition";
+import { initTextToSpeech } from "./audio/localTextToSpeech";
 
 // db
 import { connect } from "mongoose";
@@ -56,7 +57,8 @@ onMessage(client);
 onGuildUpdate(client);
 
 // The bot only goes online once the speech models are loaded.
-initSpeechRecognition()
+// Text-to-speech also runs locally; no text is sent to any online service.
+Promise.all([initSpeechRecognition(), initTextToSpeech()])
   .then(() => client.login(token))
   .catch((error) => {
     console.error(error);
